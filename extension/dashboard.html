@@ -1,0 +1,23 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PageMap dashboard</title><style>
+:root{--a:#FFB4AB;--bg:#141318;--c:#1F1D24;--t:#2B2830;--m:#CAC4D0}*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:#fff;font:15px system-ui,sans-serif}main{max-width:900px;margin:0 auto;padding:28px 18px 80px}
+h1{margin:0;color:var(--a);font-size:2rem}.sub{color:var(--m)}.card{background:var(--c);border-radius:24px;padding:18px;margin-top:16px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}.stat{background:var(--t);border-radius:18px;padding:12px 14px}.stat b{display:block;font-size:1.5rem}.stat small{color:var(--m)}
+select,input[type=number]{background:var(--t);color:#fff;border:0;border-radius:12px;padding:10px;font:inherit}
+label{display:inline-flex;align-items:center;gap:8px;margin:6px 14px 6px 0;color:var(--m)}
+button{border:0;border-radius:99px;padding:11px 20px;font:700 14px system-ui;cursor:pointer;background:var(--t);color:#fff;transition:transform .15s}button:active{transform:scale(.95)}button.p{background:var(--a);color:#1f1f1f}button:disabled{opacity:.5}
+.bar{height:8px;border-radius:99px;background:var(--t);overflow:hidden;margin-top:12px}.bar i{display:block;height:100%;width:0;background:var(--a);transition:width .2s}
+.list{max-height:420px;overflow:auto;margin-top:10px}.item{display:flex;gap:8px;align-items:center;padding:7px 4px;border-bottom:1px solid #ffffff10;font-size:13px}.item a{color:#fff;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.tag{font-size:11px;background:var(--t);color:var(--m);border-radius:99px;padding:2px 8px}.tag.bad{background:#5a2b2b;color:#ffb4ab}
+.note{color:var(--m);font-size:12px;line-height:1.5;margin-top:10px}
+</style></head><body><main>
+<h1>PageMap</h1><div class="sub">Pages saved from the sites you enabled. Everything stays in your browser.</div>
+<div class="card"><label>Site <select id="host"></select></label><div class="stats" id="stats" style="margin-top:12px"></div></div>
+<div class="card"><b>Map the whole site now</b><div class="sub">Follows links from the pages you have already visited and saves their source. Same site only.</div>
+<div style="margin-top:10px"><label>Max pages <input id="max" type="number" value="200" min="1" max="5000" style="width:90px"></label><label>Depth <input id="depth" type="number" value="4" min="1" max="10" style="width:70px"></label><label>Delay (ms) <input id="delay" type="number" value="400" min="0" max="5000" style="width:90px"></label></div>
+<label><input type="checkbox" id="assets" checked> Include CSS and JS files</label><label><input type="checkbox" id="dom" checked> Also keep the rendered page</label>
+<div><button class="p" id="crawl">Map site</button> <button id="stop" disabled>Stop</button></div><div class="bar"><i id="bar"></i></div><div class="sub" id="cmsg" style="margin-top:6px"></div>
+<div class="note">Safety: links that look like log out, delete, remove or unsubscribe are never opened. Only pages on this site are fetched, one at a time, with the delay you set.</div></div>
+<div class="card"><button class="p" id="zip">Download ZIP</button> <button id="clear">Clear this site</button><div class="sub" id="zmsg" style="margin-top:8px"></div></div>
+<div class="card"><b>Pages</b><div class="list" id="list"></div></div>
+</main><script src="db.js"></script><script src="zip.js"></script><script src="dashboard.js"></script></body></html>
