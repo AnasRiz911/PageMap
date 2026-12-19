@@ -29,6 +29,7 @@ const server = http.createServer((req, res) => {
   res.end(body);
 });
 
+let stage = 'starting';
 const until = async (fn, what, ms = 30000) => {
   const end = Date.now() + ms;
   for (;;) {
@@ -48,7 +49,7 @@ const until = async (fn, what, ms = 30000) => {
   manifest.host_permissions = ['http://127.0.0.1/*'];
   fs.writeFileSync(ext + '/manifest.json', JSON.stringify(manifest));
 
-  const browser = await puppeteer.launch({ executablePath: process.env.CHROME_PATH, headless: true, ignoreDefaultArgs: ['--disable-extensions'],
+  const browser = await puppeteer.launch({ executablePath: process.env.CHROME_PATH, headless: true, protocolTimeout: 30000, ignoreDefaultArgs: ['--disable-extensions'],
     args: ['--no-sandbox', '--disable-features=DisableLoadExtensionCommandLineSwitch', `--disable-extensions-except=${ext}`, `--load-extension=${ext}`] });
   let sw;
   try { sw = await browser.waitForTarget(t => t.type() === 'service_worker' && t.url().endsWith('bg.js'), { timeout: 20000 }); }
@@ -62,17 +63,21 @@ const until = async (fn, what, ms = 30000) => {
     throw new Error('The extension did not start. See the log above.');
   }
   const id = new URL(sw.url()).host;
+  stage = 'getting the background worker';
   const worker = await sw.worker();
+  stage = 'registering the content script';
   await worker.evaluate(async () => {
     await chrome.scripting.registerContentScripts([{ id: 'pmtest', matches: ['http://127.0.0.1/*'], js: ['cs.js'], runAt: 'document_idle' }]);
     await chrome.storage.local.set({ sites: ['http://127.0.0.1:8765'] });
   });
 
+  stage = 'opening the dashboard';
   const dash = await browser.newPage();
   await dash.goto(`chrome-extension://${id}/dashboard.html?host=${HOST}`);
   const pagesSaved = () => dash.evaluate(h => PM.count('pages', h), HOST);
   const clicks = () => dash.evaluate(h => PM.count('edges', h), HOST);
 
+  stage = 'browsing the test site';
   // 1. Browsing saves pages and records clicks.
   const page = await browser.newPage();
   await page.goto(`http://${HOST}/`);
@@ -81,6 +86,7 @@ const until = async (fn, what, ms = 30000) => {
   await until(async () => (await pagesSaved()) >= 2 && (await clicks()) >= 1, 'the clicked page and click to be saved');
   console.log('ok: pages are saved as you browse and clicks are recorded');
 
+  stage = 'mapping the site';
   // 2. Mapping the whole site follows links but never logout, delete, robots.txt rules or other sites.
   await dash.reload();
   await dash.waitForSelector('#crawl');
@@ -92,6 +98,7 @@ const until = async (fn, what, ms = 30000) => {
   assert((await pagesSaved()) >= 5, 'the crawl should have saved /, /a, /b, /c/ and /d');
   console.log('ok: crawl stays on the site and avoids logout, delete and robots.txt paths');
 
+  stage = 'building the ZIP';
   // 3. The ZIP is valid and safe.
   const dir = '/tmp/pagemap-dl';
   fs.rmSync(dir, { recursive: true, force: true });
@@ -115,4 +122,4 @@ const until = async (fn, what, ms = 30000) => {
   await browser.close();
   server.close();
   console.log('e2e passed');
-})().catch(e => { console.error('E2E FAILED:', e.message); console.log('::error::' + String(e.message).split('\n')[0]); process.exit(1); });
+})().catch(e => { console.error('E2E FAILED:', e.message); console.log('::error::while ' + stage + ': ' + String(e.message).split('\n')[0]); process.exit(1); });
