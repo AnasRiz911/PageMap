@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2
+- Fixed: choosing another site in the dashboard dropdown would snap back to the first site, and the dropdown closed by itself. Your choice now stays, and the list is only rebuilt when a site is added or removed.
+- Fixed: the dashboard slowed down or froze on large sites because it reloaded every saved page every few seconds. It now refreshes when something is saved, reads only page details, and shows at most 500 rows (all pages are still in the ZIP).
+- The test suite now covers the dropdown, using a real Chrome run.
+
 ## 0.1.1
 - Fixed: an address with an encoded `../` could put a file outside its folder when the ZIP was unpacked. File names are now cleaned.
 - Fixed: two addresses that map to one file name (such as `/a` and `/a/`) overwrote each other in the ZIP.

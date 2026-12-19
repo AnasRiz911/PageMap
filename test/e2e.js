@@ -30,6 +30,8 @@ const server = http.createServer((req, res) => {
 });
 
 let stage = 'starting';
+// A second site, so the dashboard has something to switch to.
+const other = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end('<title>Other site</title><p>hello</p>'); });
 const until = async (fn, what, ms = 30000) => {
   const end = Date.now() + ms;
   for (;;) {
@@ -41,6 +43,7 @@ const until = async (fn, what, ms = 30000) => {
 
 (async () => {
   await new Promise(r => server.listen(PORT, '127.0.0.1', r));
+  await new Promise(r => other.listen(PORT + 1, '127.0.0.1', r));
   // The test copy may use this one local address without the permission prompt, which cannot be clicked in a script.
   const ext = '/tmp/pagemap-ext';
   fs.rmSync(ext, { recursive: true, force: true });
@@ -73,7 +76,7 @@ const until = async (fn, what, ms = 30000) => {
   // From an extension page, which always has the extension APIs.
   await dash.evaluate(async () => {
     await chrome.scripting.registerContentScripts([{ id: 'pmtest', matches: ['http://127.0.0.1/*'], js: ['cs.js'], runAt: 'document_idle' }]);
-    await chrome.storage.local.set({ sites: ['http://127.0.0.1:8765'] });
+    await chrome.storage.local.set({ sites: ['http://127.0.0.1:8765', 'http://127.0.0.1:8766'] });
   });
   const pagesSaved = () => dash.evaluate(h => PM.count('pages', h), HOST);
   const clicks = () => dash.evaluate(h => PM.count('edges', h), HOST);
@@ -88,8 +91,26 @@ const until = async (fn, what, ms = 30000) => {
   console.log('ok: pages are saved as you browse and clicks are recorded');
 
   stage = 'mapping the site';
+  // 1b. The dropdown keeps your choice. (This used to snap back to the first site every few seconds.)
+  stage = 'saving a page from a second site';
+  const OTHER = '127.0.0.1:8766';
+  await page.goto(`http://${OTHER}/`);
+  await until(async () => (await dash.evaluate(h => PM.count('pages', h), OTHER)) >= 1, 'the second site to be saved');
+  stage = 'switching sites in the dropdown';
+  await dash.goto(`chrome-extension://${id}/dashboard.html?host=${HOST}`);
+  await dash.bringToFront();
+  await until(() => dash.$$eval('#host option', o => o.length === 2), 'both sites in the dropdown');
+  await dash.evaluate(() => { window.__option = document.querySelector('#host option'); });
+  await dash.select('#host', OTHER);
+  await new Promise(r => setTimeout(r, 6500)); // longer than the old 4 second refresh
+  assert.strictEqual(await dash.$eval('#host', e => e.value), OTHER, 'the dropdown jumped back to another site');
+  assert(await dash.evaluate(() => window.__option === document.querySelector('#host option')), 'the dropdown was rebuilt');
+  assert(/1/.test(await dash.$eval('#stats', e => e.textContent)), 'the stats do not show the chosen site');
+  console.log('ok: the dropdown keeps the chosen site and is not rebuilt');
+  await dash.select('#host', HOST);
+
   // 2. Mapping the whole site follows links but never logout, delete, robots.txt rules or other sites.
-  stage = 'reloading the dashboard'; await dash.reload();
+  stage = 'reloading the dashboard'; await dash.bringToFront(); await dash.reload();
   stage = 'waiting for the Map site button'; await dash.waitForSelector('#crawl');
   stage = 'setting the delay'; await dash.$eval('#delay', e => { e.value = '0'; });
   stage = 'pressing Map site'; await dash.click('#crawl');
@@ -107,6 +128,7 @@ const until = async (fn, what, ms = 30000) => {
   fs.mkdirSync(dir, { recursive: true });
   const cdp = await browser.target().createCDPSession();
   await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: dir });
+  await dash.bringToFront();
   await dash.click('#zip');
   const file = await until(() => fs.readdirSync(dir).find(f => f.endsWith('.zip')), 'the ZIP download');
   await new Promise(r => setTimeout(r, 1500));
@@ -122,6 +144,6 @@ const until = async (fn, what, ms = 30000) => {
   console.log('ok: ZIP is valid, safe and complete (' + names.length + ' files)');
 
   await browser.close();
-  server.close();
+  server.close(); other.close();
   console.log('e2e passed');
 })().catch(e => { console.error('E2E FAILED:', e.message); console.log('::error::while ' + stage + ': ' + String(e.message).split('\n')[0]); process.exit(1); });

@@ -1,6 +1,6 @@
 const api = typeof browser !== 'undefined' ? browser : chrome;
 const $ = id => document.getElementById(id);
-let host = '', stopping = false, crawling = false, shown = '';
+let host = '', stopping = false, crawling = false;
 const SKIP_EXT = /\.(jpe?g|png|gif|webp|svg|ico|bmp|avif|mp[34]|webm|mov|avi|mkv|zip|rar|7z|gz|tar|pdf|docx?|xlsx?|pptx?|apk|exe|dmg|woff2?|ttf|eot|css|js|json|xml)(\?|$)/i;
 const DANGER = /(log[-_]?out|sign[-_]?out|signoff|delete|remove|unsubscribe|destroy|cancel|deactivate|disconnect)/i;
 // Builds an element without parsing HTML, so page titles and addresses can never run as code.
@@ -10,29 +10,55 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 const pathFor = Paths.pathFor;
 
-async function hosts() { const all = await PM.byHost('pages'); return [...new Set(all.map(p => p.host))].sort(); }
+// The site in the URL is used once, when the dashboard opens. After that, your choice wins.
+let want = new URLSearchParams(location.search).get('host'), hostKey = null, busy = false, again = false, timer = 0;
+const MAX_ROWS = 500;
+
 async function loadHosts() {
-  const hs = await hosts(); const want = new URLSearchParams(location.search).get('host') || host;
-  $('host').replaceChildren(...(hs.length ? hs.map(h => el('option', { textContent: h })) : [el('option', { value: '', textContent: '(nothing saved yet)' })]));
-  host = hs.includes(want) ? want : (hs[0] || ''); $('host').value = host; await render();
+  const hs = await PM.hosts(), select = $('host');
+  // The list is only rebuilt when sites were added or removed, and never while it is open.
+  if (hs.join('|') !== hostKey && document.activeElement !== select) {
+    hostKey = hs.join('|');
+    select.replaceChildren(...(hs.length ? hs.map(h => el('option', { textContent: h })) : [el('option', { value: '', textContent: '(nothing saved yet)' })]));
+    select.value = host;
+  }
+  if (!host || !hs.includes(host)) { host = want && hs.includes(want) ? want : (hs[0] || ''); select.value = host; }
+  want = null;
 }
-async function render(force) {
-  const pages = host ? await PM.byHost('pages', host) : [], edges = host ? await PM.byHost('edges', host) : [], assets = host ? await PM.byHost('assets', host) : [];
-  // Only redraw when something changed, so the list does not jump while scrolling.
-  const sig = host + '|' + pages.length + '|' + edges.length + '|' + assets.length + '|' + pages.reduce((n, p) => n + (p.savedAt || 0), 0);
-  if (!force && sig === shown) return; shown = sig;
-  const bytes = pages.reduce((n, p) => n + (p.html || '').length, 0) + assets.reduce((n, a) => n + (a.body || '').length, 0);
+
+async function render() {
+  const mine = host;
+  const pages = [], assets = { n: 0, bytes: 0 }; let edges = 0, bytes = 0;
+  if (mine) {
+    // Only the small details are kept; the saved page text is counted and dropped.
+    await PM.scan('pages', mine, p => { bytes += (p.html || '').length; pages.push({ url: p.url, title: p.title, status: p.status, via: p.via }); });
+    await PM.scan('assets', mine, a => { assets.n++; bytes += (a.body || '').length; });
+    edges = await PM.count('edges', mine);
+  }
+  if (mine !== host) return; // another site was picked while this was loading
   const ok = pages.filter(p => p.status === 200).length;
-  $('stats').replaceChildren(...[['Pages saved', ok], ['Failed', pages.length - ok], ['Clicks recorded', edges.length], ['Files', assets.length], ['Size', (bytes / 1048576).toFixed(2) + ' MB']].map(([a, b]) => el('div', { className: 'stat' }, el('b', { textContent: b }), el('small', { textContent: a }))));
+  $('stats').replaceChildren(...[['Pages saved', ok], ['Failed', pages.length - ok], ['Clicks recorded', edges], ['Files', assets.n], ['Size', (bytes / 1048576).toFixed(2) + ' MB']]
+    .map(([a, b]) => el('div', { className: 'stat' }, el('b', { textContent: b }), el('small', { textContent: a }))));
   pages.sort((a, b) => a.url.localeCompare(b.url));
-  $('list').replaceChildren(...(pages.length ? pages.map(p => {
+  const rows = pages.slice(0, MAX_ROWS).map(p => {
     const depth = new URL(p.url).pathname.split('/').filter(Boolean).length;
     const link = el('a', { href: p.url, target: '_blank', rel: 'noreferrer', title: p.url, textContent: p.title || p.url });
-    return el('div', { className: 'item' }, link, el('span', { className: 'tag' + (p.status === 200 ? '' : ' bad'), textContent: p.status === 200 ? p.via : 'HTTP ' + p.status }));
-  }).map((row, i) => { row.style.paddingLeft = new URL(pages[i].url).pathname.split('/').filter(Boolean).length * 14 + 'px'; return row; })
-    : [el('div', { className: 'sub', textContent: 'Open a site, turn PageMap on in the toolbar popup, then click around.' })]));
+    const row = el('div', { className: 'item' }, link, el('span', { className: 'tag' + (p.status === 200 ? '' : ' bad'), textContent: p.status === 200 ? p.via : 'HTTP ' + p.status }));
+    row.style.paddingLeft = depth * 14 + 'px';
+    return row;
+  });
+  if (pages.length > MAX_ROWS) rows.push(el('div', { className: 'sub', textContent: `…and ${pages.length - MAX_ROWS} more. They are all in the ZIP.` }));
+  $('list').replaceChildren(...(rows.length ? rows : [el('div', { className: 'sub', textContent: 'Open a site, turn PageMap on in the toolbar popup, then click around.' })]));
   $('zip').disabled = !pages.length; $('clear').disabled = !host;
 }
+
+/** One refresh at a time; a request made during one runs right after it. */
+async function refresh() {
+  if (busy) { again = true; return; }
+  busy = true;
+  try { do { again = false; await loadHosts(); await render(); } while (again); } finally { busy = false; }
+}
+const soon = () => { clearTimeout(timer); timer = setTimeout(refresh, 500); };
 
 async function crawl() {
   if (!host || crawling) return; crawling = true; stopping = false; $('crawl').disabled = true; $('stop').disabled = false;
@@ -63,10 +89,10 @@ async function crawl() {
           for (const a of refs) { if (new URL(a).origin !== origin || await PM.get('assets', a)) continue; try { const ar = await fetch(a, { credentials: 'include' }); if (ar.ok && new URL(ar.url).origin === origin) await PM.put('assets', { url: a, host, type: /\.css/i.test(a) ? 'css' : 'js', body: await ar.text() }); } catch (e3) {} } }
       }
     } catch (e) { await PM.put('pages', { url, host, title: '', html: '', dom: '', links: [], via: 'crawl', savedAt: Date.now(), status: 0 }); }
-    done++; if (done % 3 === 0) await render(); if (delay) await sleep(delay);
+    done++; if (delay) await sleep(delay);
   }
   $('bar').style.width = '100%'; $('cmsg').textContent = (stopping ? `Stopped. ${saved} new pages saved.` : `Finished. ${saved} new pages saved.`) + (skipped ? ` ${skipped} skipped because robots.txt asks crawlers to stay out.` : '');
-  crawling = false; $('crawl').disabled = false; $('stop').disabled = true; await render();
+  crawling = false; $('crawl').disabled = false; $('stop').disabled = true; await refresh();
 }
 
 async function makeZip() {
@@ -92,8 +118,11 @@ async function makeZip() {
   } catch (e) { $('zmsg').textContent = 'Could not build the ZIP: ' + e.message; }
 }
 
-$('host').onchange = async () => { host = $('host').value; await render(true); };
+$('host').onchange = () => { host = $('host').value; history.replaceState(null, '', '?host=' + encodeURIComponent(host)); refresh(); };
 $('crawl').onclick = crawl; $('stop').onclick = () => { stopping = true; };
 $('zip').onclick = makeZip;
-$('clear').onclick = async () => { if (host && confirm('Delete everything saved for ' + host + '?')) { await PM.clearHost(host); host = ''; await loadHosts(); await render(true); } };
-loadHosts(); setInterval(() => { if (!crawling) loadHosts(); }, 4000);
+$('clear').onclick = async () => { if (host && confirm('Delete everything saved for ' + host + '?')) { await PM.clearHost(host); host = ''; hostKey = null; await refresh(); } };
+// The dashboard updates when something is saved, not on a timer.
+if (typeof BroadcastChannel === 'function') new BroadcastChannel('pagemap').onmessage = soon;
+else setInterval(() => { if (!crawling) refresh(); }, 4000);
+refresh();

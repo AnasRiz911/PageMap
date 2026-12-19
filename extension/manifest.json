@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "PageMap",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Enable it on a site you choose. Every click and tap maps the pages and saves their source code. Download everything as one ZIP.",
   "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
   "action": { "default_popup": "popup.html", "default_title": "PageMap" },
