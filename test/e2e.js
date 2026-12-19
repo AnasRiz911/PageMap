@@ -65,6 +65,9 @@ const until = async (fn, what, ms = 30000) => {
   const id = new URL(sw.url()).host;
   stage = 'opening the dashboard';
   const dash = await browser.newPage();
+  const note = m => console.log('::warning::' + String(m).replace(/\n/g, ' ').slice(0, 300));
+  dash.on('pageerror', e => note('dashboard error: ' + e.message));
+  dash.on('console', m => m.type() === 'error' && note('dashboard console: ' + m.text()));
   await dash.goto(`chrome-extension://${id}/dashboard.html?host=${HOST}`);
   stage = 'registering the content script';
   // From an extension page, which always has the extension APIs.
@@ -86,11 +89,12 @@ const until = async (fn, what, ms = 30000) => {
 
   stage = 'mapping the site';
   // 2. Mapping the whole site follows links but never logout, delete, robots.txt rules or other sites.
-  await dash.reload();
-  await dash.waitForSelector('#crawl');
-  await dash.$eval('#delay', e => { e.value = '0'; });
-  await dash.click('#crawl');
-  await until(async () => /Finished/.test(await dash.$eval('#cmsg', e => e.textContent)), 'the crawl to finish', 60000);
+  stage = 'reloading the dashboard'; await dash.reload();
+  stage = 'waiting for the Map site button'; await dash.waitForSelector('#crawl');
+  stage = 'setting the delay'; await dash.$eval('#delay', e => { e.value = '0'; });
+  stage = 'pressing Map site'; await dash.click('#crawl');
+  stage = 'waiting for the crawl to finish';
+  await until(async () => { const t = await dash.$eval('#cmsg', e => e.textContent); note('crawl: ' + t); return /Finished/.test(t); }, 'the crawl to finish', 60000);
   assert(!hits['/logout'] && !hits['/gone'], 'a log out or delete link was opened');
   assert(!hits['/private/secret'], 'robots.txt was ignored');
   assert((await pagesSaved()) >= 5, 'the crawl should have saved /, /a, /b, /c/ and /d');
