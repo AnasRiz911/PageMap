@@ -49,7 +49,7 @@ const until = async (fn, what, ms = 30000) => {
   fs.writeFileSync(ext + '/manifest.json', JSON.stringify(manifest));
 
   const browser = await puppeteer.launch({ executablePath: process.env.CHROME_PATH, headless: true,
-    args: ['--no-sandbox', `--disable-extensions-except=${ext}`, `--load-extension=${ext}`] });
+    args: ['--no-sandbox', '--disable-features=DisableLoadExtensionCommandLineSwitch', `--disable-extensions-except=${ext}`, `--load-extension=${ext}`] });
   let sw;
   try { sw = await browser.waitForTarget(t => t.type() === 'service_worker' && t.url().endsWith('bg.js'), { timeout: 20000 }); }
   catch (e) {
