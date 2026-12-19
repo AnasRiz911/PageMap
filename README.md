@@ -16,6 +16,13 @@ Chrome · Edge · Brave · Firefox
 
 <p align="center"><img src="docs/dashboard.png" width="760" alt="PageMap dashboard"></p>
 
+## Screenshots
+| Popup | Dashboard (dark) | Dashboard (light) |
+|---|---|---|
+| <img src="docs/screens/popup-dark.png" width="220" alt="Popup"> | <img src="docs/screens/dashboard-dark.png" width="300" alt="Dashboard in dark mode"> | <img src="docs/screens/dashboard-light.png" width="300" alt="Dashboard in light mode"> |
+
+*Taken by the automated test in Chrome. The look follows your light or dark setting, and motion is turned off if you ask your system to reduce it.*
+
 ## Contents
 [What it does](#what-it-does) · [Install](#install) · [How to use](#how-to-use) · [What is in the ZIP](#what-is-in-the-zip) · [Privacy and safety](#privacy-and-safety) · [FAQ](#faq) · [Developer](#developer) · [Legal](#legal)
 
