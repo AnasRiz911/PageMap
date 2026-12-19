@@ -1,9 +1,13 @@
 if (typeof importScripts === 'function') importScripts('db.js');
 const api = typeof browser !== 'undefined' ? browser : chrome;
 
+// A tab that was open when a site was turned off keeps its content script until it reloads, so every save is checked.
+async function isOn(url) { try { return ((await api.storage.local.get('sites')).sites || []).includes(new URL(url).origin); } catch (e) { return false; } }
+
 api.runtime.onMessage.addListener((m, sender, send) => {
   (async () => {
     try {
+      if ((m.type === 'snapshot' || m.type === 'click') && !(await isOn(m.type === 'snapshot' ? m.url : m.from))) { send({ ok: false, off: true }); return; }
       if (m.type === 'snapshot') {
         const host = new URL(m.url).host;
         const old = await PM.get('pages', m.url);

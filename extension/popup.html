@@ -1,17 +1,14 @@
-<!doctype html><html><head><meta charset="utf-8"><style>
-:root{--a:#FFB4AB;--bg:#141318;--c:#1F1D24;--t:#2B2830;--m:#CAC4D0}*{box-sizing:border-box}
-body{margin:0;width:320px;background:var(--bg);color:#fff;font:14px system-ui,sans-serif;padding:16px}
-h1{font-size:18px;margin:0 0 2px;color:var(--a)}.sub{color:var(--m);font-size:12px;word-break:break-all}
-.row{display:flex;align-items:center;justify-content:space-between;background:var(--c);border-radius:20px;padding:14px 16px;margin:14px 0}
-.sw{position:relative;width:52px;height:30px;background:var(--t);border-radius:99px;border:0;cursor:pointer;transition:background .2s}
-.sw::after{content:"";position:absolute;top:4px;left:4px;width:22px;height:22px;border-radius:50%;background:var(--m);transition:transform .25s cubic-bezier(.34,1.56,.64,1),background .2s}
-.sw.on{background:var(--a)}.sw.on::after{transform:translateX(22px);background:#1f1f1f}
-button.b{width:100%;border:0;border-radius:99px;padding:11px;font-weight:700;font-size:14px;margin-top:8px;cursor:pointer;background:var(--t);color:#fff;transition:transform .15s}
-button.b.p{background:var(--a);color:#1f1f1f}button.b:active{transform:scale(.96)}.n{color:var(--m);font-size:12px;margin-top:10px;min-height:16px}
-</style></head><body>
-<h1>PageMap</h1><div class="sub" id="site">…</div>
-<div class="row"><div><b>Map this site</b><div class="sub" id="state">Off</div></div><button class="sw" id="sw" aria-label="Enable on this site"></button></div>
-<button class="b" id="snap">Save this page now</button>
-<button class="b p" id="dash">Open dashboard and ZIP</button>
-<div class="n" id="msg"></div>
-<script src="popup.js"></script></body></html>
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="style.css"><title>PageMap</title></head>
+<body class="popup">
+  <header><img src="icons/48.png" alt=""><div><h1>PageMap</h1><div class="sub" id="site">…</div></div></header>
+  <section class="card hero" style="--i:1">
+    <div class="grow"><b>Map this site</b><div class="state" id="state">Off</div></div>
+    <button class="sw" id="sw" role="switch" aria-checked="false" aria-label="Map this site"><i>✓</i></button>
+  </section>
+  <button class="btn" id="snap" style="--i:2">Save this page now</button>
+  <button class="btn filled" id="dash" style="--i:3">Open dashboard and ZIP</button>
+  <div class="note" id="msg" role="status"></div>
+  <script src="ripple.js"></script><script src="popup.js"></script>
+</body></html>

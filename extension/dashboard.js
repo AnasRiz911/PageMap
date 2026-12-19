@@ -13,6 +13,17 @@ const pathFor = Paths.pathFor;
 // The site in the URL is used once, when the dashboard opens. After that, your choice wins.
 let want = new URLSearchParams(location.search).get('host'), hostKey = null, busy = false, again = false, timer = 0;
 const MAX_ROWS = 500;
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const frames = new WeakMap();
+/** Counts a number up or down instead of jumping. */
+function tween(node, to, fmt = v => Math.round(v)) {
+  const from = +node.dataset.v || 0; node.dataset.v = to; cancelAnimationFrame(frames.get(node));
+  if (from === to || calm()) { node.textContent = fmt(to); return; }
+  const start = performance.now();
+  const step = now => { const t = Math.min(1, (now - start) / 450), e = 1 - Math.pow(1 - t, 3); node.textContent = fmt(from + (to - from) * e); if (t < 1) frames.set(node, requestAnimationFrame(step)); };
+  frames.set(node, requestAnimationFrame(step));
+}
+let animateRows = true; // rows slide in when a site is first shown, not on every refresh
 
 async function loadHosts() {
   const hs = await PM.hosts(), select = $('host');
@@ -37,18 +48,20 @@ async function render() {
   }
   if (mine !== host) return; // another site was picked while this was loading
   const ok = pages.filter(p => p.status === 200).length;
-  $('stats').replaceChildren(...[['Pages saved', ok], ['Failed', pages.length - ok], ['Clicks recorded', edges], ['Files', assets.n], ['Size', (bytes / 1048576).toFixed(2) + ' MB']]
-    .map(([a, b]) => el('div', { className: 'stat' }, el('b', { textContent: b }), el('small', { textContent: a }))));
+  tween($('s-ok'), ok); tween($('s-fail'), pages.length - ok); tween($('s-clicks'), edges); tween($('s-files'), assets.n);
+  tween($('s-size'), bytes / 1048576, v => v.toFixed(2));
   pages.sort((a, b) => a.url.localeCompare(b.url));
-  const rows = pages.slice(0, MAX_ROWS).map(p => {
+  const rows = pages.slice(0, MAX_ROWS).map((p, n) => {
     const depth = new URL(p.url).pathname.split('/').filter(Boolean).length;
     const link = el('a', { href: p.url, target: '_blank', rel: 'noreferrer', title: p.url, textContent: p.title || p.url });
     const row = el('div', { className: 'item' }, link, el('span', { className: 'tag' + (p.status === 200 ? '' : ' bad'), textContent: p.status === 200 ? p.via : 'HTTP ' + p.status }));
-    row.style.paddingLeft = depth * 14 + 'px';
+    row.style.paddingLeft = 14 + depth * 14 + 'px';
+    if (animateRows && n < 24) { row.classList.add('in'); row.style.setProperty('--n', n); }
     return row;
   });
   if (pages.length > MAX_ROWS) rows.push(el('div', { className: 'sub', textContent: `…and ${pages.length - MAX_ROWS} more. They are all in the ZIP.` }));
   $('list').replaceChildren(...(rows.length ? rows : [el('div', { className: 'sub', textContent: 'Open a site, turn PageMap on in the toolbar popup, then click around.' })]));
+  animateRows = false;
   $('zip').disabled = !pages.length; $('clear').disabled = !host;
 }
 
@@ -61,9 +74,17 @@ async function refresh() {
 const soon = () => { clearTimeout(timer); timer = setTimeout(refresh, 500); };
 
 async function crawl() {
-  if (!host || crawling) return; crawling = true; stopping = false; $('crawl').disabled = true; $('stop').disabled = false;
+  if (!host || crawling) return;
+  const known0 = await PM.byHost('pages', host);
+  if (!known0.length) { $('cmsg').textContent = 'Nothing saved for this site yet.'; return; }
+  // Without access to the site, every page would fail, so say so instead.
+  const site = new URL(known0[0].url).origin;
+  if (!(await api.permissions.contains({ origins: [site + '/*'] }).catch(() => false))) {
+    $('cmsg').textContent = 'PageMap no longer has access to ' + host + '. Turn it on again from the toolbar button, then map the site.'; return;
+  }
+  crawling = true; stopping = false; $('crawl').disabled = true; $('stop').disabled = false; $('wave').classList.remove('idle');
   const max = +$('max').value || 200, maxDepth = +$('depth').value || 4, delay = +$('delay').value || 0, withAssets = $('assets').checked;
-  const known = new Map((await PM.byHost('pages', host)).map(p => [p.url, p]));
+  const known = new Map(known0.map(p => [p.url, p]));
   const origin = new URL([...known.keys()][0]).origin;
   let rules = []; try { const rr = await fetch(origin + '/robots.txt', { credentials: 'omit' }); if (rr.ok) rules = Paths.parseRobots(await rr.text()); } catch (e) {}
   const queue = []; const queued = new Set(known.keys()); let skipped = 0;
@@ -92,7 +113,7 @@ async function crawl() {
     done++; if (delay) await sleep(delay);
   }
   $('bar').style.width = '100%'; $('cmsg').textContent = (stopping ? `Stopped. ${saved} new pages saved.` : `Finished. ${saved} new pages saved.`) + (skipped ? ` ${skipped} skipped because robots.txt asks crawlers to stay out.` : '');
-  crawling = false; $('crawl').disabled = false; $('stop').disabled = true; await refresh();
+  crawling = false; $('crawl').disabled = false; $('stop').disabled = true; $('wave').classList.add('idle'); await refresh();
 }
 
 async function makeZip() {
@@ -118,7 +139,7 @@ async function makeZip() {
   } catch (e) { $('zmsg').textContent = 'Could not build the ZIP: ' + e.message; }
 }
 
-$('host').onchange = () => { host = $('host').value; history.replaceState(null, '', '?host=' + encodeURIComponent(host)); refresh(); };
+$('host').onchange = () => { host = $('host').value; animateRows = true; history.replaceState(null, '', '?host=' + encodeURIComponent(host)); refresh(); };
 $('crawl').onclick = crawl; $('stop').onclick = () => { stopping = true; };
 $('zip').onclick = makeZip;
 $('clear').onclick = async () => { if (host && confirm('Delete everything saved for ' + host + '?')) { await PM.clearHost(host); host = ''; hostKey = null; await refresh(); } };

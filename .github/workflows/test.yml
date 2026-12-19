@@ -3,6 +3,7 @@ on:
   push: { branches: [main] }
   pull_request:
   workflow_dispatch:
+permissions: { contents: write }
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -19,3 +20,14 @@ jobs:
           CHROME_PATH=$(npx --yes @puppeteer/browsers install chrome@stable --path /tmp/cft | awk '{print $2}')
           echo "Using $CHROME_PATH"
           CHROME_PATH=$CHROME_PATH node test/e2e.js
+      - name: Publish the screenshots to a branch
+        if: always() && github.ref == 'refs/heads/main'
+        run: |
+          [ -d docs/screens ] || exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan screens
+          git rm -rf --cached . >/dev/null 2>&1 || true
+          git add -f docs/screens
+          git commit -qm "Screenshots from the test run"
+          git push -f origin screens

@@ -3,7 +3,7 @@
   if (window.__pagemap) return; window.__pagemap = 1;
   const api = typeof browser !== 'undefined' ? browser : chrome;
   const strip = u => u.split('#')[0];
-  const rawDone = new Set(); let last = '', cur = strip(location.href), badge, label, busy = false, again = null;
+  const rawDone = new Set(); let last = '', cur = strip(location.href), badge, label, busy = false, again = null, off = false;
   const send = (m) => { try { return api.runtime.sendMessage(m); } catch (e) { return Promise.resolve(null); } };
   const hash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return h + ':' + s.length; };
 
@@ -14,12 +14,13 @@
       label.style.cssText = 'font:600 12px system-ui,sans-serif;background:#2B2830;color:#FFB4AB;padding:6px 12px;border-radius:999px;box-shadow:0 4px 16px #0006;transition:opacity .4s,transform .3s';
       sh.appendChild(label); (document.documentElement).appendChild(badge);
     }
-    label.textContent = '● PageMap · ' + n + ' pages'; label.style.opacity = '1'; label.style.transform = 'scale(1.06)';
+    label.textContent = typeof n === 'string' ? n : '● PageMap · ' + n + ' pages'; label.style.opacity = '1'; label.style.transform = 'scale(1.06)';
     setTimeout(() => { label.style.transform = 'scale(1)'; }, 200);
     clearTimeout(showBadge.t); showBadge.t = setTimeout(() => { label.style.opacity = '.35'; }, 2500);
   }
 
   async function snap(via) {
+    if (off) return;
     if (busy) { again = via; return; } busy = true;
     try {
       const url = strip(location.href); let html = '';
@@ -30,11 +31,14 @@
       const seen = new Set(), links = [];
       document.querySelectorAll('a[href]').forEach(a => { if (/^https?:/.test(a.href) && !seen.has(a.href)) { seen.add(a.href); links.push({ href: strip(a.href), text: (a.innerText || a.title || '').trim().slice(0, 80) }); } });
       const r = await send({ type: 'snapshot', url, title: document.title, html, dom, links, via });
-      if (r && r.count !== undefined) showBadge(r.count);
+      if (r && r.off) { off = true; if (badge) badge.remove(); return; } // turned off while this tab was open
+      if (r && r.error && /quota/i.test(r.error)) showBadge('PageMap · storage is full');
+      else if (r && r.count !== undefined) showBadge(r.count);
     } finally { busy = false; if (again) { const v = again; again = null; setTimeout(() => snap(v), 300); } }
   }
 
   addEventListener('click', e => {
+    if (off) return;
     const a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
     send({ type: 'click', from: strip(location.href), to: a ? strip(a.href) : null, text: ((a || e.target).innerText || '').trim().slice(0, 80), t: Date.now() });
     setTimeout(() => snap('click'), 700);

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.3
+- New look: Material 3 Expressive, with rounded shapes, springy motion, a switch that swells, ripples, counting numbers and a wavy progress line. Follows your light or dark setting and respects "reduce motion".
+- Fixed: turning a site off did not stop tabs that were already open from saving pages until they were reloaded.
+- Fixed: the switch could say On after the browser had removed PageMap's access to the site. It now checks, and says so.
+- Fixed: mapping a site without access made every page fail; it now explains what to do first.
+- Shows "storage is full" on the page badge instead of failing silently; asks the browser for unlimited storage.
+
 ## 0.1.2
 - Fixed: choosing another site in the dashboard dropdown would snap back to the first site, and the dropdown closed by itself. Your choice now stays, and the list is only rebuilt when a site is added or removed.
 - Fixed: the dashboard slowed down or froze on large sites because it reloaded every saved page every few seconds. It now refreshes when something is saved, reads only page details, and shows at most 500 rows (all pages are still in the ZIP).

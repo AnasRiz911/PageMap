@@ -105,13 +105,31 @@ const until = async (fn, what, ms = 30000) => {
   await new Promise(r => setTimeout(r, 6500)); // longer than the old 4 second refresh
   assert.strictEqual(await dash.$eval('#host', e => e.value), OTHER, 'the dropdown jumped back to another site');
   assert(await dash.evaluate(() => window.__option === document.querySelector('#host option')), 'the dropdown was rebuilt');
-  assert(/1/.test(await dash.$eval('#stats', e => e.textContent)), 'the stats do not show the chosen site');
+  assert(/1/.test(await dash.$eval('.stats', e => e.textContent)), 'the stats do not show the chosen site');
   console.log('ok: the dropdown keeps the chosen site and is not rebuilt');
   await dash.select('#host', HOST);
 
+  // Screenshots of the look, in dark and light.
+  stage = 'taking screenshots';
+  fs.mkdirSync('docs/screens', { recursive: true });
+  await new Promise(r => setTimeout(r, 1500));
+  await dash.setViewport({ width: 900, height: 1100, deviceScaleFactor: 1 });
+  await dash.screenshot({ path: 'docs/screens/dashboard-dark.png', fullPage: false });
+  await dash.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'light' }]);
+  await new Promise(r => setTimeout(r, 500));
+  await dash.screenshot({ path: 'docs/screens/dashboard-light.png', fullPage: false });
+  await dash.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'dark' }]);
+  const pop = await browser.newPage();
+  await pop.setViewport({ width: 340, height: 330, deviceScaleFactor: 2 });
+  await pop.goto(`chrome-extension://${id}/popup.html?url=${encodeURIComponent('http://' + HOST + '/')}`);
+  await new Promise(r => setTimeout(r, 1500));
+  await pop.screenshot({ path: 'docs/screens/popup-dark.png' });
+  await pop.close();
+  await dash.bringToFront();
+
   // 2. Mapping the whole site follows links but never logout, delete, robots.txt rules or other sites.
   stage = 'reloading the dashboard'; await dash.bringToFront(); await dash.reload();
-  stage = 'waiting for the Map site button'; await dash.waitForSelector('#crawl');
+  stage = 'waiting for the Map site button'; await dash.waitForSelector('#crawl'); await new Promise(r => setTimeout(r, 1200)); // entrance animation
   stage = 'setting the delay'; await dash.$eval('#delay', e => { e.value = '0'; });
   stage = 'pressing Map site'; await dash.click('#crawl');
   stage = 'waiting for the crawl to finish';
@@ -129,6 +147,7 @@ const until = async (fn, what, ms = 30000) => {
   const cdp = await browser.target().createCDPSession();
   await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: dir });
   await dash.bringToFront();
+  await new Promise(r => setTimeout(r, 800));
   await dash.click('#zip');
   const file = await until(() => fs.readdirSync(dir).find(f => f.endsWith('.zip')), 'the ZIP download');
   await new Promise(r => setTimeout(r, 1500));

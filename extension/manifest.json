@@ -1,11 +1,11 @@
 {
   "manifest_version": 3,
   "name": "PageMap",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Enable it on a site you choose. Every click and tap maps the pages and saves their source code. Download everything as one ZIP.",
   "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
   "action": { "default_popup": "popup.html", "default_title": "PageMap" },
-  "permissions": ["storage", "scripting", "activeTab"],
+  "permissions": ["storage", "scripting", "activeTab", "unlimitedStorage"],
   "optional_host_permissions": ["http://*/*", "https://*/*"],
   "background": { "service_worker": "bg.js", "scripts": ["db.js", "bg.js"] },
   "browser_specific_settings": { "gecko": { "id": "pagemap@anasrizz.me", "strict_min_version": "140.0", "data_collection_permissions": { "required": ["none"] } }, "gecko_android": { "strict_min_version": "142.0" } }
