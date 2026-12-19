@@ -63,17 +63,15 @@ const until = async (fn, what, ms = 30000) => {
     throw new Error('The extension did not start. See the log above.');
   }
   const id = new URL(sw.url()).host;
-  stage = 'getting the background worker';
-  const worker = await sw.worker();
-  stage = 'registering the content script';
-  await worker.evaluate(async () => {
-    await chrome.scripting.registerContentScripts([{ id: 'pmtest', matches: ['http://127.0.0.1/*'], js: ['cs.js'], runAt: 'document_idle' }]);
-    await chrome.storage.local.set({ sites: ['http://127.0.0.1:8765'] });
-  });
-
   stage = 'opening the dashboard';
   const dash = await browser.newPage();
   await dash.goto(`chrome-extension://${id}/dashboard.html?host=${HOST}`);
+  stage = 'registering the content script';
+  // From an extension page, which always has the extension APIs.
+  await dash.evaluate(async () => {
+    await chrome.scripting.registerContentScripts([{ id: 'pmtest', matches: ['http://127.0.0.1/*'], js: ['cs.js'], runAt: 'document_idle' }]);
+    await chrome.storage.local.set({ sites: ['http://127.0.0.1:8765'] });
+  });
   const pagesSaved = () => dash.evaluate(h => PM.count('pages', h), HOST);
   const clicks = () => dash.evaluate(h => PM.count('edges', h), HOST);
 
