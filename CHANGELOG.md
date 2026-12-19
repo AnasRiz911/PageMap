@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.1
+- Fixed: an address with an encoded `../` could put a file outside its folder when the ZIP was unpacked. File names are now cleaned.
+- Fixed: two addresses that map to one file name (such as `/a` and `/a/`) overwrote each other in the ZIP.
+- Mapping the whole site now follows robots.txt, checks the link text for words like "delete", and never follows a redirect to another site.
+- Fixed: the on/off switch could fail in Firefox because permission was asked too late.
+- Fixed: page edits that kept the same length were not saved again, and a save requested during another save was dropped.
+- Dashboard list no longer jumps back to the top while you scroll; pages are drawn without parsing HTML.
+- Friendlier errors when a ZIP is too large; Firefox 140+ data-collection setting added.
+- Added automated tests, including a real Chrome run.
+
 ## 0.1.0
 - First version. Turn PageMap on for a site from the toolbar popup (asks for permission for that site only).
 - Every click, tap, page load and in-page navigation saves the page source and records the link or click.

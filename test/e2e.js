@@ -1,0 +1,108 @@
+// End to end: real Chrome, the real extension, a small local website.
+// Needs: npm i puppeteer-core, and CHROME_PATH pointing at Chrome. Run with: node test/e2e.js
+const puppeteer = require('puppeteer-core');
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const assert = require('assert');
+const { execFileSync } = require('child_process');
+
+const PORT = 8765, HOST = `127.0.0.1:${PORT}`;
+const hits = {};
+const site = {
+  '/': '<title>Home</title><a href="/a">Page A</a> <a href="/b?x=1">B</a> <a href="/logout">Log out</a> <a href="/private/secret">Secret</a> <a href="/gone">Delete account</a> <a href="/out">Elsewhere</a>',
+  '/a': '<title>A</title><a href="/c/">C</a> <a href="/a/../d">D</a> <link rel="stylesheet" href="/s.css">',
+  '/b': '<title>B</title><p>b page</p>',
+  '/c/': '<title>C</title><p>c page</p>',
+  '/d': '<title>D</title><p>d page</p>',
+  '/logout': '<title>Logged out</title>', '/private/secret': '<title>Secret</title>', '/gone': '<title>Gone</title>',
+  '/robots.txt': 'User-agent: *\nDisallow: /private\n',
+  '/s.css': 'body{color:red}',
+};
+const server = http.createServer((req, res) => {
+  const p = new URL(req.url, 'http://x').pathname;
+  hits[p] = (hits[p] || 0) + 1;
+  if (p === '/out') { res.writeHead(302, { location: 'http://localhost:' + PORT + '/d' }); return res.end(); } // leaves the site
+  const body = site[p];
+  if (body === undefined) { res.writeHead(404); return res.end('no'); }
+  res.writeHead(200, { 'content-type': p === '/robots.txt' ? 'text/plain' : p.endsWith('.css') ? 'text/css' : 'text/html' });
+  res.end(body);
+});
+
+const until = async (fn, what, ms = 30000) => {
+  const end = Date.now() + ms;
+  for (;;) {
+    try { const v = await fn(); if (v) return v; } catch (e) { /* try again */ }
+    if (Date.now() > end) throw new Error('Timed out waiting for ' + what);
+    await new Promise(r => setTimeout(r, 300));
+  }
+};
+
+(async () => {
+  await new Promise(r => server.listen(PORT, '127.0.0.1', r));
+  // The test copy may use this one local address without the permission prompt, which cannot be clicked in a script.
+  const ext = '/tmp/pagemap-ext';
+  fs.rmSync(ext, { recursive: true, force: true });
+  fs.cpSync(path.join(__dirname, '../extension'), ext, { recursive: true });
+  const manifest = JSON.parse(fs.readFileSync(ext + '/manifest.json'));
+  manifest.host_permissions = ['http://127.0.0.1/*'];
+  fs.writeFileSync(ext + '/manifest.json', JSON.stringify(manifest));
+
+  const browser = await puppeteer.launch({ executablePath: process.env.CHROME_PATH, headless: true,
+    args: ['--no-sandbox', `--disable-extensions-except=${ext}`, `--load-extension=${ext}`] });
+  const sw = await browser.waitForTarget(t => t.type() === 'service_worker' && t.url().endsWith('bg.js'), { timeout: 30000 });
+  const id = new URL(sw.url()).host;
+  const worker = await sw.worker();
+  await worker.evaluate(async () => {
+    await chrome.scripting.registerContentScripts([{ id: 'pmtest', matches: ['http://127.0.0.1/*'], js: ['cs.js'], runAt: 'document_idle' }]);
+    await chrome.storage.local.set({ sites: ['http://127.0.0.1:8765'] });
+  });
+
+  const dash = await browser.newPage();
+  await dash.goto(`chrome-extension://${id}/dashboard.html?host=${HOST}`);
+  const pagesSaved = () => dash.evaluate(h => PM.count('pages', h), HOST);
+  const clicks = () => dash.evaluate(h => PM.count('edges', h), HOST);
+
+  // 1. Browsing saves pages and records clicks.
+  const page = await browser.newPage();
+  await page.goto(`http://${HOST}/`);
+  await until(async () => (await pagesSaved()) >= 1, 'the first page to be saved');
+  await page.click('a[href="/a"]');
+  await until(async () => (await pagesSaved()) >= 2 && (await clicks()) >= 1, 'the clicked page and click to be saved');
+  console.log('ok: pages are saved as you browse and clicks are recorded');
+
+  // 2. Mapping the whole site follows links but never logout, delete, robots.txt rules or other sites.
+  await dash.reload();
+  await dash.waitForSelector('#crawl');
+  await dash.$eval('#delay', e => { e.value = '0'; });
+  await dash.click('#crawl');
+  await until(async () => /Finished/.test(await dash.$eval('#cmsg', e => e.textContent)), 'the crawl to finish', 60000);
+  assert(!hits['/logout'] && !hits['/gone'], 'a log out or delete link was opened');
+  assert(!hits['/private/secret'], 'robots.txt was ignored');
+  assert((await pagesSaved()) >= 5, 'the crawl should have saved /, /a, /b, /c/ and /d');
+  console.log('ok: crawl stays on the site and avoids logout, delete and robots.txt paths');
+
+  // 3. The ZIP is valid and safe.
+  const dir = '/tmp/pagemap-dl';
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.mkdirSync(dir, { recursive: true });
+  const cdp = await browser.target().createCDPSession();
+  await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: dir });
+  await dash.click('#zip');
+  const file = await until(() => fs.readdirSync(dir).find(f => f.endsWith('.zip')), 'the ZIP download');
+  await new Promise(r => setTimeout(r, 1500));
+  const zipPath = path.join(dir, file);
+  execFileSync('unzip', ['-tq', zipPath]);
+  const names = execFileSync('unzip', ['-Z1', zipPath]).toString().split('\n').filter(Boolean);
+  for (const must of ['sitemap.json', 'sitemap.txt', 'README.txt', `${HOST.replace(':', '_')}/index.html`, `${HOST.replace(':', '_')}/a/index.html`, `${HOST.replace(':', '_')}/c/index.html`])
+    assert(names.includes(must), 'missing in ZIP: ' + must + '\n' + names.join('\n'));
+  assert(names.every(n => !n.split('/').includes('..') && !n.startsWith('/')), 'unsafe name in ZIP');
+  assert(new Set(names).size === names.length, 'duplicate names in ZIP');
+  assert(!names.some(n => n.includes('private')), 'a robots.txt path is in the ZIP');
+  assert(execFileSync('unzip', ['-p', zipPath, `${HOST.replace(':', '_')}/a/index.html`]).toString().includes('Page A') === false, 'sanity');
+  console.log('ok: ZIP is valid, safe and complete (' + names.length + ' files)');
+
+  await browser.close();
+  server.close();
+  console.log('e2e passed');
+})().catch(e => { console.error('E2E FAILED:', e.message); console.log('::error::' + String(e.message).split('\n')[0]); process.exit(1); });

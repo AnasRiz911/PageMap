@@ -30,7 +30,7 @@ Chrome · Edge · Brave · Firefox
 ## Install
 1. Download `PageMap-vX.Y.Z.zip` from [Releases](https://github.com/AnasRiz911/PageMap/releases/latest) and unzip it.
 2. **Chrome, Edge, Brave:** open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and pick the unzipped folder.
-3. **Firefox:** open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on** and pick `manifest.json`. (Firefox removes temporary add-ons when it closes.)
+3. **Firefox:** open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on** and pick `manifest.json`. (Firefox 140 or newer; it removes temporary add-ons when it closes.)
 
 ## How to use
 <img src="docs/popup.png" align="right" width="300" alt="PageMap popup">
@@ -56,8 +56,11 @@ README.txt
 ## Privacy and safety
 - No server, account, analytics or ads. Pages stay in your browser until you download or clear them. See [PRIVACY.md](PRIVACY.md).
 - PageMap does nothing on sites you have not enabled.
-- Links that look like log out, delete, remove or unsubscribe are never opened.
+- Links that look like log out, delete, remove or unsubscribe (by address or by link text) are never opened. Mapping follows `robots.txt` and never leaves the site, even through a redirect.
 - Saved pages can contain private content from sites you are logged in to. Keep your ZIP files safe.
+
+## Tests
+`node test/unit.js` checks file names, robots.txt rules and the ZIP. `test/e2e.js` runs the real extension in Chrome against a small local site; GitHub Actions runs both on every push.
 
 ## FAQ
 **Is it on the Chrome Web Store?** Not yet. Listing text and images are ready in [`store/`](store/LISTING.md).

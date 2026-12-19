@@ -1,0 +1,18 @@
+name: Test
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node test/unit.js
+      - run: npx --yes web-ext@8 lint --source-dir extension
+      - name: End to end in Chrome
+        run: |
+          npm i --no-save puppeteer-core@23
+          CHROME_PATH=$(which google-chrome) node test/e2e.js

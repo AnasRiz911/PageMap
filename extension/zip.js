@@ -9,6 +9,7 @@ const Zip = (() => {
   }
   const enc = new TextEncoder();
   async function build(files) { // files: [{path, data:Uint8Array|string}]
+    if (files.length > 65000) throw new Error("Too many files for one ZIP (limit 65,000).");
     const parts = [], central = []; let off = 0; const d = new Date();
     const time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1), date = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
     for (const f of files) {
@@ -23,9 +24,11 @@ const Zip = (() => {
       e.setUint32(16, c, true); e.setUint32(20, comp.length, true); e.setUint32(24, data.length, true); e.setUint16(28, name.length, true); e.setUint32(42, off, true);
       central.push(e.buffer, name); off += 30 + name.length + comp.length;
     }
+    if (off > 4e9) throw new Error("The ZIP would be bigger than 4 GB. Save fewer pages or turn off CSS and JS files.");
     let csize = 0; central.forEach(x => csize += x.byteLength);
     const end = new DataView(new ArrayBuffer(22)); end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true); end.setUint32(12, csize, true); end.setUint32(16, off, true);
     return new Blob([...parts, ...central, end.buffer], { type: 'application/zip' });
   }
   return { build };
 })();
+if (typeof module !== 'undefined') module.exports = Zip;
