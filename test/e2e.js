@@ -50,7 +50,16 @@ const until = async (fn, what, ms = 30000) => {
 
   const browser = await puppeteer.launch({ executablePath: process.env.CHROME_PATH, headless: true,
     args: ['--no-sandbox', `--disable-extensions-except=${ext}`, `--load-extension=${ext}`] });
-  const sw = await browser.waitForTarget(t => t.type() === 'service_worker' && t.url().endsWith('bg.js'), { timeout: 30000 });
+  let sw;
+  try { sw = await browser.waitForTarget(t => t.type() === 'service_worker' && t.url().endsWith('bg.js'), { timeout: 20000 }); }
+  catch (e) {
+    console.log('Chrome version:', await browser.version());
+    console.log('Targets:', browser.targets().map(t => t.type() + ' ' + t.url()).join(' | '));
+    const probe = await browser.newPage();
+    await probe.goto('chrome://extensions');
+    console.log('Extensions page:', (await probe.evaluate(() => document.body.innerText)).slice(0, 300));
+    throw new Error('The extension did not start. See the log above.');
+  }
   const id = new URL(sw.url()).host;
   const worker = await sw.worker();
   await worker.evaluate(async () => {
