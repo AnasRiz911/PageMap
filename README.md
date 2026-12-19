@@ -20,6 +20,9 @@ Turn it on for a site you choose. After that, every click and tap saves the page
 2. Browse the site. A small badge shows how many pages are saved.
 3. Open the dashboard (**Open dashboard and ZIP**), optionally press **Map site** to follow every link, then **Download ZIP**.
 
+## Store listing
+Ready-made text, screenshots and a promo tile are in [`store/`](store/LISTING.md). Publishing needs a developer account (Chrome Web Store one-time fee; Firefox and Edge are free), so it has to be submitted by the owner.
+
 ## Please use responsibly
 Only save sites you own or have permission to copy. Respect each site's terms and copyright. The author is not responsible for how the tool is used.
 
