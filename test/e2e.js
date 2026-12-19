@@ -114,12 +114,18 @@ const until = async (fn, what, ms = 30000) => {
   fs.mkdirSync('docs/screens', { recursive: true });
   await new Promise(r => setTimeout(r, 1500));
   await dash.setViewport({ width: 900, height: 1100, deviceScaleFactor: 1 });
-  await dash.screenshot({ path: 'docs/screens/dashboard-dark.png', fullPage: false });
+  await dash.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'dark' }]);
+  // Show the wavy progress line mid-way, as it looks during mapping.
+  await dash.evaluate(() => { document.getElementById('wave').classList.remove('idle'); document.getElementById('bar').style.width = '62%'; });
+  await new Promise(r => setTimeout(r, 700));
+  await dash.screenshot({ path: 'docs/screens/dashboard-dark.png' });
+  await dash.evaluate(() => { document.getElementById('wave').classList.add('idle'); document.getElementById('bar').style.width = '0'; });
   await dash.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'light' }]);
   await new Promise(r => setTimeout(r, 500));
-  await dash.screenshot({ path: 'docs/screens/dashboard-light.png', fullPage: false });
+  await dash.screenshot({ path: 'docs/screens/dashboard-light.png' });
   await dash.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'dark' }]);
   const pop = await browser.newPage();
+  await pop.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'dark' }]);
   await pop.setViewport({ width: 340, height: 330, deviceScaleFactor: 2 });
   await pop.goto(`chrome-extension://${id}/popup.html?url=${encodeURIComponent('http://' + HOST + '/')}`);
   await new Promise(r => setTimeout(r, 1500));
