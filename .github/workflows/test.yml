@@ -15,4 +15,7 @@ jobs:
       - name: End to end in Chrome
         run: |
           npm i --no-save puppeteer-core@23
-          CHROME_PATH=$(which google-chrome) node test/e2e.js
+          # Branded Chrome no longer loads extensions from the command line; Chrome for Testing does.
+          CHROME_PATH=$(npx --yes @puppeteer/browsers install chrome@stable --path /tmp/cft | awk '{print $2}')
+          echo "Using $CHROME_PATH"
+          CHROME_PATH=$CHROME_PATH node test/e2e.js
