@@ -53,11 +53,12 @@ const until = async (fn, what, ms = 30000) => {
   let sw;
   try { sw = await browser.waitForTarget(t => t.type() === 'service_worker' && t.url().endsWith('bg.js'), { timeout: 20000 }); }
   catch (e) {
-    console.log('Chrome version:', await browser.version());
-    console.log('Targets:', browser.targets().map(t => t.type() + ' ' + t.url()).join(' | '));
+    const note = m => console.log('::warning::' + m.replace(/\n/g, ' '));
+    note('Chrome version: ' + await browser.version());
+    note('Targets: ' + browser.targets().map(t => t.type() + ' ' + t.url()).join(' | '));
     const probe = await browser.newPage();
     await probe.goto('chrome://extensions');
-    console.log('Extensions page:', (await probe.evaluate(() => document.body.innerText)).slice(0, 300));
+    note('Extensions page: ' + (await probe.evaluate(() => document.body.innerText)).slice(0, 400));
     throw new Error('The extension did not start. See the log above.');
   }
   const id = new URL(sw.url()).host;
